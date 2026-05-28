@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2048</title>
+    <style>
+        body {
+            background-color: #faf8ef;
+            color: #776e65;
+            font-family: "Verdana", Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            user-select: none;
+        }
+
+        .heading {
+            width: 400px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        h1 {
+            font-size: 48px;
+            font-weight: bold;
+            margin: 0;
+            font-family: "Verdana", sans-serif;
+        }
+
+        .score-container {
+            background: #92877d; /* Aligné sur BACKGROUND_COLOR_GAME */
+            padding: 10px 20px;
+            font-size: 22px;
+            font-weight: bold;
+            color: white;
+            border-radius: 3px;
+            text-align: center;
+        }
+
+        .score-label {
+            display: block;
+            font-size: 10px;
+            color: #eee4da;
+            text-transform: uppercase;
+        }
+
+        /* Plateau de jeu conforme à tes constantes */
+        #game-container {
+            width: 400px;  /* SIZE */
+            height: 400px; /* SIZE */
+            background-color: #92877d; /* BACKGROUND_COLOR_GAME */
+            border-radius: 6px;
+            padding: 10px; /* GRID_PADDING */
+            box-sizing: border-box;
+            display: grid;
+            grid-template-columns: repeat(4, 1fr); /* GRID_LEN */
+            grid-template-rows: repeat(4, 1fr);    /* GRID_LEN */
+            grid-gap: 10px; /* GRID_PADDING */
+            position: relative;
+        }
+
+        /* Case vide conforme à BACKGROUND_COLOR_CELL_EMPTY */
+        .cell {
+            width: 100%;
+            height: 100%;
+            border-radius: 3px;
+            background-color: #9e948a; /* BACKGROUND_COLOR_CELL_EMPTY */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 32px; /* Ajusté pour Verdana qui prend de la place */
+            font-weight: bold;
+            box-sizing: border-box;
+        }
+
+        .game-message {
+            display: none;
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(238, 228, 218, 0.73);
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            border-radius: 6px;
+            font-size: 40px;
+            font-weight: bold;
+            animation: fadeIn 0.5s ease;
+            z-index: 10;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        .instructions {
+            margin-top: 20px;
+            font-size: 13px;
+            text-align: center;
+            line-height: 1.5;
+        }
+    </style>
+</head>
+<body>
+
+<div class="heading">
+    <h1>2048</h1>
+    <div class="score-container">
+        <span class="score-label">Score</span>
+        <span id="score-value">0</span>
+    </div>
+</div>
+
+<div id="game-container">
+    <div class="game-message" id="game-message"></div>
+</div>
+
+<div class="instructions">
+    Touches : <strong>Z, Q, S, D</strong> ou <strong>I, J, K, L</strong> ou les <strong>Flèches</strong>.<br>
+    Retour arrière : Touche <strong>B</strong>.
+</div>
+
+<script>
+    const GRID_LEN = 4;
+    
+    // Intégration stricte de ton BACKGROUND_COLOR_DICT
+    const BACKGROUND_COLOR_DICT = {
+        2: "#eee4da", 4: "#ede0c8", 8: "#f2b179", 16: "#f59563", 
+        32: "#f67c5f", 64: "#f65e3b", 128: "#edcf72", 256: "#edcc61", 
+        512: "#edc850", 1024: "#edc53f", 2048: "#edc22e",
+        4096: "#eee4da", 8192: "#edc22e", 16384: "#f2b179",
+        32768: "#f59563", 65536: "#f67c5f"
+    };
+
+    // Intégration stricte de ton CELL_COLOR_DICT
+    const CELL_COLOR_DICT = {
+        2: "#776e65", 4: "#776e65", 8: "#f9f6f2", 16: "#f9f6f2",
+        32: "#f9f6f2", 64: "#f9f6f2", 128: "#f9f6f2", 256: "#f9f6f2",
+        512: "#f9f6f2", 1024: "#f9f6f2", 2048: "#f9f6f2",
+        4096: "#776e65", 8192: "#f9f6f2", 16384: "#776e65",
+        32768: "#776e65", 65536: "#f9f6f2"
+    };
+
+    let matrix = [];
+    let historyMatrixs = [];
+    let currentScore = 0;
+    let historyScores = [];
+
+    const gameContainer = document.getElementById("game-container");
+    const scoreElement = document.getElementById("score-value");
+
+    function initGridDOM() {
+        gameContainer.innerHTML = '<div class="game-message" id="game-message"></div>';
+        for (let i = 0; i < GRID_LEN; i++) {
+            for (let j = 0; j < GRID_LEN; j++) {
+                let cell = document.createElement("div");
+                cell.className = "cell";
+                cell.id = `cell-${i}-${j}`;
+                gameContainer.appendChild(cell);
+            }
+        }
+    }
+
+    // --- Fonctions Logiques (logic.py) ---
+
+    function newGame() {
+        matrix = [];
+        for (let i = 0; i < GRID_LEN; i++) {
+            matrix.push(new Array(GRID_LEN).fill(0));
+        }
+        matrix = addTwo(matrix);
+        matrix = addTwo(matrix);
+        historyMatrixs = [JSON.parse(JSON.stringify(matrix))];
+        currentScore = 0;
+        historyScores = [0];
+        document.getElementById("game-message").style.display = "none";
+        updateGridCells();
+    }
+
+    function addTwo(mat) {
+        let emptyCells = [];
+        for (let i = 0; i < mat.length; i++) {
+            for (let j = 0; j < mat[i].length; j++) {
+                if (mat[i][j] === 0) emptyCells.push({r: i, c: j});
+            }
+        }
+        if (emptyCells.length > 0) {
+            let randomCell = emptyCells[Math.floor(Math.random() * emptyCells.length)];
+            mat[randomCell.r][randomCell.c] = 2;
+        }
+        return mat;
+    }
+
+    function gameState(mat) {
+        for (let i = 0; i < mat.length; i++) {
+            for (let j = 0; j < mat[0].length; j++) {
+                if (mat[i][j] === 2048) return 'win';
+            }
+        }
+        for (let i = 0; i < mat.length; i++) {
+            for (let j = 0; j < mat[0].length; j++) {
+                if (mat[i][j] === 0) return 'not over';
+            }
+        }
+        for (let i = 0; i < mat.length - 1; i++) {
+            for (let j = 0; j < mat[0].length - 1; j++) {
+                if (mat[i][j] === mat[i + 1][j] || mat[i][j + 1] === mat[i][j]) return 'not over';
+            }
+        }
+        for (let k = 0; k < mat.length - 1; k++) {
+            if (mat[mat.length - 1][k] === mat[mat.length - 1][k + 1]) return 'not over';
+        }
+        for (let j = 0; j < mat.length - 1; j++) {
+            if (mat[j][mat.length - 1] === mat[j + 1][mat.length - 1]) return 'not over';
+        }
+        return 'lose';
+    }
+
+    function reverse(mat) {
+        let newMat = [];
+        for (let i = 0; i < mat.length; i++) {
+            newMat.push([...mat[i]].reverse());
+        }
+        return newMat;
+    }
+
+    function transpose(mat) {
+        let newMat = [];
+        for (let i = 0; i < mat[0].length; i++) {
+            newMat.push([]);
+            for (let j = 0; j < mat.length; j++) {
+                newMat[i].push(mat[j][i]);
+            }
+        }
+        return newMat;
+    }
+
+    function coverUp(mat) {
+        let newMat = [];
+        for (let i = 0; i < GRID_LEN; i++) {
+            newMat.push(new Array(GRID_LEN).fill(0));
+        }
+        let done = false;
+        for (let i = 0; i < GRID_LEN; i++) {
+            let count = 0;
+            for (let j = 0; j < GRID_LEN; j++) {
+                if (mat[i][j] !== 0) {
+                    newMat[i][count] = mat[i][j];
+                    if (j !== count) done = true;
+                    count++;
+                }
+            }
+        }
+        return [newMat, done];
+    }
+
+    function merge(mat, done) {
+        for (let i = 0; i < GRID_LEN; i++) {
+            for (let j = 0; j < GRID_LEN - 1; j++) {
+                if (mat[i][j] === mat[i][j + 1] && mat[i][j] !== 0) {
+                    mat[i][j] *= 2;
+                    currentScore += mat[i][j]; 
+                    mat[i][j + 1] = 0;
+                    done = true;
+                }
+            }
+        }
+        return [mat, done];
+    }
+
+    function up(game) {
+        game = transpose(game);
+        let res = coverUp(game);
+        game = res[0]; let done = res[1];
+        res = merge(game, done);
+        game = res[0]; done = res[1];
+        game = coverUp(game)[0];
+        game = transpose(game);
+        return [game, done];
+    }
+
+    function down(game) {
+        game = reverse(transpose(game));
+        let res = coverUp(game);
+        game = res[0]; let done = res[1];
+        res = merge(game, done);
+        game = res[0]; done = res[1];
+        game = coverUp(game)[0];
+        game = transpose(reverse(game));
+        return [game, done];
+    }
+
+    function left(game) {
+        let res = coverUp(game);
+        game = res[0]; let done = res[1];
+        res = merge(game, done);
+        game = res[0]; done = res[1];
+        game = coverUp(game)[0];
+        return [game, done];
+    }
+
+    function right(game) {
+        game = reverse(game);
+        let res = coverUp(game);
+        game = res[0]; let done = res[1];
+        res = merge(game, done);
+        game = res[0]; done = res[1];
+        game = coverUp(game)[0];
+        game = reverse(game);
+        return [game, done];
+    }
+
+    // --- Interface Visuelle ---
+
+    function updateGridCells() {
+        scoreElement.textContent = currentScore;
+        for (let i = 0; i < GRID_LEN; i++) {
+            for (let j = 0; j < GRID_LEN; j++) {
+                let cellDOM = document.getElementById(`cell-${i}-${j}`);
+                let value = matrix[i][j];
+                if (value === 0) {
+                    cellDOM.textContent = "";
+                    cellDOM.style.backgroundColor = "#9e948a"; /* BACKGROUND_COLOR_CELL_EMPTY */
+                } else {
+                    cellDOM.textContent = value;
+                    cellDOM.style.backgroundColor = BACKGROUND_COLOR_DICT[value] || "#f65e3b";
+                    cellDOM.style.color = CELL_COLOR_DICT[value] || "#f9f6f2";
+                }
+            }
+        }
+    }
+
+    // Écouteur clavier réaligné sur tes variables
+    window.addEventListener("keydown", function(event) {
+        let key = event.key.toLowerCase();
+        let done = false;
+        let action = null;
+
+        // Correspondance KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT et versions ALTS (Flèches natives du navigateur)
+        if (key === 'z' || key === 'i' || event.key === 'ArrowUp') action = up;
+        if (key === 's' || key === 'k' || event.key === 'ArrowDown') action = down;
+        if (key === 'q' || key === 'j' || event.key === 'ArrowLeft') action = left;
+        if (key === 'd' || key === 'l' || event.key === 'ArrowRight') action = right;
+
+        // Annulation historique : Touche 'b' (KEY_BACK)
+        if (key === 'b') {
+            if (historyMatrixs.length > 1) {
+                historyMatrixs.pop(); 
+                matrix = JSON.parse(JSON.stringify(historyMatrixs[historyMatrixs.length - 1]));
+                historyScores.pop();
+                currentScore = historyScores[historyScores.length - 1];
+                document.getElementById("game-message").style.display = "none";
+                updateGridCells();
+            }
+            event.preventDefault();
+            return;
+        }
+
+        if (action) {
+            let result = action(matrix);
+            matrix = result[0];
+            done = result[1];
+            
+            if (done) {
+                matrix = addTwo(matrix);
+                historyMatrixs.push(JSON.parse(JSON.stringify(matrix)));
+                historyScores.push(currentScore);
+                updateGridCells();
+
+                let state = gameState(matrix);
+                let msgDOM = document.getElementById("game-message");
+                if (state === 'win') {
+                    msgDOM.textContent = "You Win!";
+                    msgDOM.style.display = "flex";
+                    msgDOM.style.color = "#776e65";
+                } else if (state === 'lose') {
+                    msgDOM.textContent = "You Lose!";
+                    msgDOM.style.display = "flex";
+                    msgDOM.style.color = "#776e65";
+                }
+            }
+            event.preventDefault();
+        }
+    });
+
+    initGridDOM();
+    newGame();
+</script>
+
+</body>
+</html>
